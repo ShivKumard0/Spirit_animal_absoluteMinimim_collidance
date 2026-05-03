@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spirit Animal Quiz</title>
+  <meta name="description" content="Discover your spirit animal through a beautiful personality quiz." />
+
+  <!--
+    Inter font from Google Fonts.
+    Weights loaded: 400 (regular), 500 (medium), 600 (semibold), 700 (bold), 800 (extrabold).
+    Used across headings, body text, labels, and buttons.
+  -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+
+    /* ============================================================
+       DESIGN TOKENS
+       All colours, sizes, and timings live here as CSS variables.
+       Changing one variable updates every element that uses it.
+    ============================================================ */
+    :root {
+      --bg:      #f5eff9;  /* page background — very light lavender      */
+      --card:    #ffffff;  /* card surface — pure white                  */
+      --light:   #dcc9e8;  /* soft lilac — borders and subtle fills      */
+      --mid:     #b899c7;  /* medium purple — progress bar and accents   */
+      --dark:    #5c4b63;  /* deep plum — headings, text, and buttons    */
+      --radius:  20px;     /* card corner rounding                       */
+      --shadow:  0 12px 40px rgba(92,75,99,0.13);  /* card drop shadow  */
+      --ease:    0.3s cubic-bezier(.4,0,.2,1);      /* smooth transition */
+    }
+
+    /* ============================================================
+       RESET
+       Removes default browser margins, paddings, and ensures
+       padding/border are included inside element widths (box-sizing).
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ============================================================
+       BODY
+       Full-height page that centres content vertically and horizontally.
+       flex-direction: column stacks header, progress, card, footer.
+    ============================================================ */
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 48px 16px 64px;
+    }
+
+    /* ============================================================
+       DECORATIVE BACKGROUND BLOBS
+       Two blurred circles fixed to opposite corners of the viewport.
+       They are purely visual — pointer-events: none means they
+       never block clicks. z-index: 0 keeps them behind all content.
+    ============================================================ */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      opacity: 0.35;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before { width: 420px; height: 420px; background: var(--mid);   top: -100px;    left: -100px;  } /* top-left blob  */
+    body::after  { width: 360px; height: 360px; background: var(--light); bottom: -80px;  right: -80px;  } /* bottom-right blob */
+
+    /* ============================================================
+       WRAPPER
+       A centred column that holds all page content.
+       z-index: 1 lifts it above the background blobs.
+       max-width: 620px keeps the layout readable on wide screens.
+    ============================================================ */
+    .wrapper {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 620px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    /* ============================================================
+       HEADER — logo ring, title, and subtitle
+    ============================================================ */
+    header { text-align: center; margin-bottom: 32px; }
+
+    /* Circular badge that displays the quiz emoji icon */
+    .logo-ring {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 72px; height: 72px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--mid), var(--dark));
+      font-size: 2rem; margin-bottom: 16px;
+      box-shadow: 0 6px 24px rgba(92,75,99,0.25);
+    }
+    /* clamp() makes the heading scale with viewport width, min 1.8rem, max 2.4rem */
+    header h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); font-weight: 800; color: var(--dark); letter-spacing: -0.5px; line-height: 1.2; }
+    header p  { margin-top: 10px; color: var(--mid); font-size: 0.95rem; line-height: 1.65; }
+
+    /* ============================================================
+       PROGRESS BAR
+       Shows "Question X of 4" and a filled bar that grows as
+       the user advances. The fill width is animated via --ease.
+    ============================================================ */
+    .progress-section { width: 100%; margin-bottom: 20px; }
+    .progress-meta    { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .progress-meta span { font-size: 0.78rem; font-weight: 600; color: var(--dark); opacity: 0.65; text-transform: uppercase; letter-spacing: 1px; }
+    .progress-track   { width: 100%; height: 7px; background: var(--light); border-radius: 99px; overflow: hidden; }
+    .progress-fill    { height: 100%; width: 0%; background: linear-gradient(90deg, var(--mid), var(--dark)); border-radius: 99px; transition: width var(--ease); }
+
+    /* ============================================================
+       STEP DOTS
+       One dot per question. The active dot stretches into a pill.
+       Completed dots turn --mid. These are generated by JS.
+       States:
+         (default) = not yet reached — light colour
+         .active   = current question — dark stretched pill
+         .done     = already answered — mid colour
+    ============================================================ */
+    .step-dots        { display: flex; justify-content: center; gap: 8px; margin-bottom: 24px; }
+    .dot-item         { width: 8px; height: 8px; border-radius: 50%; background: var(--light); transition: background var(--ease), width var(--ease); }
+    .dot-item.active  { background: var(--dark); width: 24px; border-radius: 99px; }
+    .dot-item.done    { background: var(--mid); }
+
+    /* ============================================================
+       QUIZ CARD
+       White card that holds the question and answer options.
+       The inner content (#question-area) is replaced by JS on
+       each navigation step.
+    ============================================================ */
+    #quiz-card     { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); width: 100%; padding: 36px 36px 28px; border: 1.5px solid rgba(220,201,232,0.6); }
+    .q-tag         { display: inline-block; background: linear-gradient(135deg, var(--light), #ead8f4); color: var(--dark); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; padding: 4px 12px; border-radius: 99px; margin-bottom: 14px; }
+    .question-text { font-size: 1.18rem; font-weight: 700; color: var(--dark); line-height: 1.55; margin-bottom: 24px; }
+
+    /* ============================================================
+       ANSWER OPTIONS
+       Each option is a hidden <input type="radio"> immediately
+       followed by a styled <label>. The label is what the user
+       sees and clicks. CSS uses the :checked state on the hidden
+       radio to style the label accordingly — no JS needed for styling.
+
+       .radio-ring      = custom circular radio button indicator
+       ::after on ring  = white dot shown when option is selected
+       .opt-text        = the answer text, grows to fill remaining space
+    ============================================================ */
+    .options                                          { display: flex; flex-direction: column; gap: 10px; }
+    .options input[type="radio"]                      { display: none; } /* hide native radio, use styled label instead */
+    .options label                                    { display: flex; align-items: center; gap: 14px; background: #faf7fd; border: 2px solid var(--light); border-radius: 14px; padding: 13px 18px; cursor: pointer; font-size: 0.93rem; font-weight: 500; color: var(--dark); transition: border-color var(--ease), background var(--ease), transform var(--ease), box-shadow var(--ease); user-select: none; }
+    .options label:hover                              { border-color: var(--mid); background: #f3eaf9; transform: translateX(4px); box-shadow: 0 4px 16px rgba(184,153,199,0.18); }
+    .options input[type="radio"]:checked + label      { border-color: var(--dark); background: linear-gradient(135deg, #f0e6f8, #e8d8f5); font-weight: 600; box-shadow: 0 4px 20px rgba(92,75,99,0.15); }
+    .options label .radio-ring                        { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--light); flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: border-color var(--ease), background var(--ease); }
+    .options input[type="radio"]:checked + label .radio-ring       { border-color: var(--dark); background: var(--dark); }
+    .options input[type="radio"]:checked + label .radio-ring::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+    .opt-text { flex: 1; } /* stretches to fill all space left of the radio ring */
+
+    /* ============================================================
+       NAVIGATION BUTTONS  (Back / Next / Submit)
+       #btn-prev — transparent ghost button, left-aligned
+       #btn-next — filled gradient button, pushed right with margin-left: auto
+       :disabled state reduces opacity and removes hover effects
+    ============================================================ */
+    .nav-row                        { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; gap: 12px; }
+    button                          { display: inline-flex; align-items: center; gap: 6px; padding: 12px 26px; border: none; border-radius: 12px; font-family: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: background var(--ease), transform var(--ease), opacity var(--ease), box-shadow var(--ease); }
+    #btn-prev                       { background: transparent; color: var(--dark); border: 2px solid var(--light); }
+    #btn-prev:hover:not(:disabled)  { background: var(--light); transform: translateX(-2px); }
+    #btn-next                       { background: linear-gradient(135deg, var(--mid), var(--dark)); color: #fff; box-shadow: 0 4px 16px rgba(92,75,99,0.28); margin-left: auto; }
+    #btn-next:hover:not(:disabled)  { box-shadow: 0 6px 24px rgba(92,75,99,0.38); transform: translateY(-2px); }
+    button:disabled                 { opacity: 0.35; cursor: not-allowed; box-shadow: none; transform: none !important; }
+
+    /* ============================================================
+       RESULT CARD
+       Hidden by default (display: none). Shown by JS after the
+       last question is submitted. Fades in and slides up via
+       the fadeUp keyframe animation.
+    ============================================================ */
+    #result-card         { display: none; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); width: 100%; padding: 48px 36px 40px; text-align: center; border: 1.5px solid rgba(220,201,232,0.6); animation: fadeUp 0.5s ease both; }
+    @keyframes fadeUp    { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+    .result-emoji-ring   { display: inline-flex; align-items: center; justify-content: center; width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(135deg, #ead8f4, var(--light)); font-size: 3.2rem; margin-bottom: 20px; box-shadow: 0 8px 32px rgba(92,75,99,0.18); }
+    .result-label        { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; color: var(--mid); margin-bottom: 8px; }
+    #result-name         { font-size: 2.4rem; font-weight: 800; color: var(--dark); letter-spacing: -0.5px; margin-bottom: 16px; }
+    #result-desc         { font-size: 0.97rem; color: #7a6685; line-height: 1.75; max-width: 420px; margin: 0 auto 24px; }
+    #btn-retake          { background: linear-gradient(135deg, var(--mid), var(--dark)); color: #fff; font-size: 0.95rem; padding: 13px 36px; box-shadow: 0 4px 16px rgba(92,75,99,0.28); border-radius: 12px; }
+    #btn-retake:hover    { box-shadow: 0 6px 24px rgba(92,75,99,0.38); transform: translateY(-2px); }
+
+    /* ============================================================
+       FOOTER — small text at the bottom of the page
+    ============================================================ */
+    footer { margin-top: 32px; font-size: 0.78rem; color: var(--mid); opacity: 0.7; text-align: center; }
+
+    /* ============================================================
+       RESPONSIVE OVERRIDES
+       On screens narrower than 500px, reduce padding and font
+       sizes so the layout stays comfortable on mobile.
+    ============================================================ */
+    @media (max-width: 500px) {
+      body                        { padding: 28px 12px 48px; }
+      #quiz-card, #result-card    { padding: 24px 20px 20px; }
+      .question-text              { font-size: 1.05rem; }
+      #result-name                { font-size: 1.9rem; }
+    }
+
+  </style>
+</head>
+<body>
+  <div class="wrapper">
+
+    <!-- Page title, emoji badge, and subtitle -->
+    <header>
+      <div class="logo-ring">🦁</div>
+      <h1>Spirit Animal Quiz</h1>
+      <p>The wild knows you better than you think.<br/>Ready to meet your other self?</p>
+    </header>
+
+    <!--
+      Progress bar section.
+      The label and percentage text are updated by JS.
+      The inner fill div grows its width from 0% to 100% as questions advance.
+    -->
+    <div class="progress-section">
+      <div class="progress-meta">
+        <span id="progress-label">Question 1 of 4</span>
+        <span id="progress-pct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- Step dots container. JS generates one dot per question inside here. -->
+    <div class="step-dots" id="step-dots"></div>
+
+    <!--
+      Quiz card.
+      #question-area is emptied and rebuilt by JS on every question change.
+      The Back and Next/Submit buttons stay fixed here — only their state changes.
+    -->
+    <div id="quiz-card">
+      <div id="question-area"></div>
+      <div class="nav-row">
+        <button id="btn-prev" disabled>← Back</button>
+        <button id="btn-next">Next →</button>
+      </div>
+    </div>
+
+    <!--
+      Result card. Hidden until the user submits the last answer.
+      JS fills in the animal emoji, name, and description then shows this card.
+    -->
+    <div id="result-card">
+      <div class="result-emoji-ring" id="result-emoji-ring"></div>
+      <div class="result-label">Your Spirit Animal is</div>
+      <div id="result-name"></div>
+      <p id="result-desc"></p>
+      <button id="btn-retake">🔄 Retake Quiz</button>
+    </div>
+
+    <footer>✨ A journey of four questions into your wild self</footer>
+
+  </div><!-- /wrapper -->
+
+  <script>
+
+    /* ============================================================
+       1. QUESTIONS DATA
+       ---------------------------------------------------------------
+       4 questions, each with exactly 3 options (values 0, 1, 2).
+
+       WHY 4 QUESTIONS AND 3 OPTIONS?
+         Unique answer sequences = 3 options ^ 4 questions = 3⁴ = 81
+         81 sequences ÷ 27 animals = exactly 3 sequences per animal
+         → This is the mathematically optimal (minimum collision) setup.
+
+       The option values (0, 1, 2) are used only inside calculateResult().
+       They are never shown to the user.
+    ============================================================ */
+    const questions = [
+      {
+        text: "How do you recharge after a long, tiring day?",
+        options: [
+          { label: "🌲 Alone in quiet solitude",                 value: 0 },
+          { label: "🎨 Doing something creative or stimulating", value: 1 },
+          { label: "👥 Spending time with people I love",        value: 2 },
+        ]
+      },
+      {
+        text: "When you face a tough challenge, your first move is to…",
+        options: [
+          { label: "⚡ Jump in and tackle it head-on",             value: 0 },
+          { label: "🧠 Step back and think it through carefully",  value: 1 },
+          { label: "🤝 Reach out and work through it with others", value: 2 },
+        ]
+      },
+      {
+        text: "What matters most to you in life?",
+        options: [
+          { label: "🏆 Achieving big goals and leaving a mark", value: 0 },
+          { label: "🌱 Growing, learning, and creating",        value: 1 },
+          { label: "❤️ Deep bonds and a sense of belonging",   value: 2 },
+        ]
+      },
+      {
+        text: "Which world feels most like home to you?",
+        options: [
+          { label: "🏔️ Wild, open, and boundless",        value: 0 },
+          { label: "🌿 Calm, quiet, and close to nature",  value: 1 },
+          { label: "🌆 Vibrant, social, and full of life", value: 2 },
+        ]
+      },
+    ];
+
+    /* ============================================================
+       2. SPIRIT ANIMALS
+       ---------------------------------------------------------------
+       Exactly 27 animals, indexed 0 to 26.
+
+       WHY 27?
+         81 unique answer sequences ÷ 27 animals = exactly 3 each.
+         81 ÷ 27 = 3 with zero remainder — perfect equal distribution.
+         Every animal is equally reachable. No animal is favoured.
+
+       Each animal has:
+         emoji — displayed in the result ring
+         name  — displayed as the result heading
+         desc  — personality description shown below the name
+    ============================================================ */
+    const animals = [
+      { emoji: "🦁", name: "Lion",        desc: "Bold, fearless, and born to lead. You walk into every room with quiet authority and protect those you love with fierce, unwavering loyalty." },
+      { emoji: "🐯", name: "Tiger",        desc: "Powerful, passionate, and fiercely independent. You pursue your goals with laser focus and refuse to be shaped by anyone else's expectations." },
+      { emoji: "🦅", name: "Eagle",        desc: "Visionary and free-spirited. You see the big picture long before others do and soar above the noise to chase your highest purpose." },
+      { emoji: "🐺", name: "Wolf",         desc: "Fiercely loyal and deeply intuitive. You lead by example rather than by title and carry a quiet strength that others instinctively trust." },
+      { emoji: "🦊", name: "Fox",          desc: "Quick-witted, resourceful, and delightfully clever. You find creative solutions where others see dead ends and charm everyone with your sharp mind." },
+      { emoji: "🐻", name: "Bear",         desc: "Grounded, fierce, and deeply protective. You are a pillar for those around you — slow to anger but immovable when something truly matters." },
+      { emoji: "🦉", name: "Owl",          desc: "Wise, perceptive, and deeply thoughtful. You see what others overlook and speak only when your words carry real, lasting weight." },
+      { emoji: "🐆", name: "Leopard",      desc: "Stealthy, focused, and supremely self-reliant. You move through life with a quiet confidence that needs no applause or validation." },
+      { emoji: "🐊", name: "Crocodile",    desc: "Patient, ancient, and immensely powerful. You wait for the perfect moment, and when you act, there is no hesitation — only precision." },
+      { emoji: "🦌", name: "Deer",         desc: "Gentle, graceful, and deeply aware. You move through the world with quiet sensitivity, sensing the unseen and bringing calm wherever you go." },
+      { emoji: "🐬", name: "Dolphin",      desc: "Playful, empathetic, and socially gifted. You light up every room and understand how others feel before they even say a word." },
+      { emoji: "🐘", name: "Elephant",     desc: "Patient, wise, and profoundly loyal. You carry the weight of others gracefully and never forget a single lesson that life has taught you." },
+      { emoji: "🦒", name: "Giraffe",      desc: "Far-sighted, unique, and calmly elevated. You see perspectives others cannot reach and move through life with a rare, unhurried grace." },
+      { emoji: "🦦", name: "Otter",        desc: "Playful, joyful, and endlessly curious. You find wonder in small moments and have a rare gift for making ordinary days feel like adventures." },
+      { emoji: "🐼", name: "Panda",        desc: "Calm, gentle, and deeply peaceful. You bring harmony wherever you go and know how to savour life's simple pleasures without rushing." },
+      { emoji: "🦢", name: "Swan",         desc: "Graceful, determined, and quietly powerful. Beneath your elegant surface lies fierce dedication and a beauty that only deepens under pressure." },
+      { emoji: "🐴", name: "Horse",        desc: "Free, spirited, and driven by purpose. You move through life with unstoppable momentum and carry others forward with the energy of your presence." },
+      { emoji: "🦋", name: "Butterfly",    desc: "Transformative and full of wonder. You have lived through deep change and emerged more yourself — you inspire others simply by evolving." },
+      { emoji: "🐢", name: "Turtle",       desc: "Patient, wise, and steady as time itself. You carry your home within you and know that true progress is never measured in speed." },
+      { emoji: "🦜", name: "Parrot",       desc: "Vibrant, expressive, and endlessly social. You bring colour and laughter to every space and have a rare talent for making everyone feel heard." },
+      { emoji: "🐸", name: "Frog",         desc: "Adaptable, perceptive, and in tune with change. You thrive in transitions and carry a deep wisdom about when to leap and when to wait." },
+      { emoji: "🦩", name: "Flamingo",     desc: "Bold, expressive, and unapologetically yourself. You stand out in any crowd — not because you try to, but because you've stopped trying not to." },
+      { emoji: "🐙", name: "Octopus",      desc: "Brilliantly adaptive, curious, and inventive. You approach every problem from multiple angles and always find your way through." },
+      { emoji: "🐆", name: "Snow Leopard", desc: "Solitary, mysterious, and breathtakingly rare. You move through life on your own terms, dwelling in heights others never attempt to climb." },
+      { emoji: "🦁", name: "Cheetah",      desc: "Swift, sharp, and fully alive in the moment. When you set your sights on something, nothing in the world moves faster than your focused will." },
+      { emoji: "🦅", name: "Hawk",         desc: "Perceptive, precise, and always watching. You miss nothing, waste nothing, and act only when the moment is exactly right." },
+      { emoji: "🐝", name: "Bee",          desc: "Industrious, devoted, and quietly essential. You build things that last, show up every single day, and make the whole world sweeter just by doing your part." },
+    ];
+
+    /* ============================================================
+       3. QUIZ STATE
+       ---------------------------------------------------------------
+       currentIndex — which question the user is currently on (0-based)
+       answers      — stores the chosen option value for each question.
+                      Starts as [null, null, null, null].
+                      null means "not yet answered".
+    ============================================================ */
+    let currentIndex = 0;
+    const answers = new Array(questions.length).fill(null);
+
+    /* ============================================================
+       4. DOM REFERENCES
+       ---------------------------------------------------------------
+       Grabbed once on page load and reused throughout.
+       Avoids repeatedly calling getElementById on every update.
+    ============================================================ */
+    const questionArea  = document.getElementById('question-area');  /* content area inside quiz card  */
+    const btnPrev       = document.getElementById('btn-prev');        /* Back button                    */
+    const btnNext       = document.getElementById('btn-next');        /* Next / Submit button           */
+    const quizCard      = document.getElementById('quiz-card');       /* the quiz card container        */
+    const resultCard    = document.getElementById('result-card');     /* the result card container      */
+    const progressFill  = document.getElementById('progress-bar-fill'); /* the coloured progress bar   */
+    const progressLabel = document.getElementById('progress-label');  /* "Question X of 4" text         */
+    const progressPct   = document.getElementById('progress-pct');   /* "0%" percentage text           */
+    const stepDotsEl    = document.getElementById('step-dots');       /* container for the step dots    */
+    const resultEmoji   = document.getElementById('result-emoji-ring'); /* large emoji in result card   */
+    const resultName    = document.getElementById('result-name');     /* animal name in result card     */
+    const resultDesc    = document.getElementById('result-desc');     /* animal description text        */
+    const btnRetake     = document.getElementById('btn-retake');      /* Retake button in result card   */
+
+    /* ============================================================
+       5. buildDots()
+       ---------------------------------------------------------------
+       Creates one dot <div> per question inside #step-dots.
+       Called once on page init. Each dot gets an id of "dot-0",
+       "dot-1", etc. so updateDots() can find and restyle them.
+    ============================================================ */
+    function buildDots() {
+      stepDotsEl.innerHTML = '';
+      questions.forEach((_, i) => {
+        const d = document.createElement('div');
+        d.className = 'dot-item';
+        d.id = `dot-${i}`;
+        stepDotsEl.appendChild(d);
+      });
+    }
+
+    /* ============================================================
+       6. updateDots()
+       ---------------------------------------------------------------
+       Recolours all dots based on the current question position.
+         i < currentIndex  → 'done'   (answered, purple)
+         i === currentIndex → 'active' (current, dark stretched pill)
+         i > currentIndex  → default  (not yet reached, light)
+    ============================================================ */
+    function updateDots() {
+      questions.forEach((_, i) => {
+        const d = document.getElementById(`dot-${i}`);
+        d.className = 'dot-item';                          /* reset all classes first     */
+        if (i < currentIndex)   d.classList.add('done');  /* already answered            */
+        if (i === currentIndex) d.classList.add('active');/* currently viewing           */
+      });
+    }
+
+    /* ============================================================
+       7. renderQuestion(index)
+       ---------------------------------------------------------------
+       Rebuilds #question-area entirely for the given question index.
+       Steps:
+         1. Builds an HTML string with the question tag, text, and
+            one radio + label pair per option.
+         2. If the user already answered this question (went Back),
+            the saved answer is pre-checked using the answers[] array.
+         3. Injects the HTML string into #question-area.
+         4. Attaches a 'change' listener to each radio so selecting
+            an option saves the value into answers[index] immediately.
+         5. Calls updateNav, updateProgress, updateDots to sync UI.
+    ============================================================ */
+    function renderQuestion(index) {
+      const q = questions[index];
+
+      /* Build option HTML — each option is a hidden radio + visible label */
+      let optHTML = '<div class="options">';
+      q.options.forEach((opt, i) => {
+        const id      = `q${index}_opt${i}`;
+        const checked = answers[index] === opt.value ? 'checked' : ''; /* restore previous selection */
+        optHTML += `
+          <input type="radio" name="q${index}" id="${id}" value="${opt.value}" ${checked} />
+          <label for="${id}">
+            <span class="radio-ring"></span>
+            <span class="opt-text">${opt.label}</span>
+          </label>`;
+      });
+      optHTML += '</div>';
+
+      /* Inject question number badge, question text, and options into the card */
+      questionArea.innerHTML = `
+        <span class="q-tag">Question ${index + 1} of ${questions.length}</span>
+        <div class="question-text">${q.text}</div>
+        ${optHTML}
+      `;
+
+      /* Listen for the user selecting an option — save value, unlock Next button */
+      questionArea.querySelectorAll('input[type="radio"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+          answers[index] = parseInt(radio.value, 10); /* save as number, not string */
+          updateNav();
+        });
+      });
+
+      updateNav();
+      updateProgress();
+      updateDots();
+    }
+
+    /* ============================================================
+       8. updateNav()
+       ---------------------------------------------------------------
+       Syncs the Back and Next/Submit buttons to the current state.
+         Back   → disabled on the first question (index 0)
+         Next   → disabled until the current question has an answer
+         Submit → replaces "Next →" text on the very last question
+    ============================================================ */
+    function updateNav() {
+      btnPrev.disabled    = (currentIndex === 0);
+      btnNext.textContent = (currentIndex === questions.length - 1) ? 'Submit ✨' : 'Next →';
+      btnNext.disabled    = (answers[currentIndex] === null); /* locked until answered */
+    }
+
+    /* ============================================================
+       9. updateProgress()
+       ---------------------------------------------------------------
+       Recalculates and applies the progress bar fill width and labels.
+       Uses currentIndex (not answers count) so progress reflects
+       where the user is, not how many they've answered.
+       On the last question submit, showResult() sets it to 100% directly.
+    ============================================================ */
+    function updateProgress() {
+      const pct = Math.round((currentIndex / questions.length) * 100);
+      progressFill.style.width  = pct + '%';
+      progressLabel.textContent = `Question ${currentIndex + 1} of ${questions.length}`;
+      progressPct.textContent   = pct + '%';
+    }
+
+    /* ============================================================
+       10. BUTTON CLICK LISTENERS
+       ---------------------------------------------------------------
+       Back  → decrement currentIndex and re-render the previous question.
+       Next  → if not on last question, advance and re-render.
+               if on last question (Submit), call showResult().
+               The null guard at the top is a safety check — the button
+               should already be disabled, but this prevents any edge case.
+    ============================================================ */
+    btnPrev.addEventListener('click', () => {
+      if (currentIndex > 0) { currentIndex--; renderQuestion(currentIndex); }
+    });
+
+    btnNext.addEventListener('click', () => {
+      if (answers[currentIndex] === null) return;                         /* safety guard */
+      if (currentIndex < questions.length - 1) { currentIndex++; renderQuestion(currentIndex); }
+      else { showResult(); }                                              /* last question submitted */
+    });
+
+    /* ============================================================
+       11. calculateResult()
+       ---------------------------------------------------------------
+       Converts the 4 saved answers into a single unique animal index.
+
+       METHOD: BASE-3 POSITIONAL NUMBER
+       ─────────────────────────────────
+       Each answer value (0, 1, or 2) is treated as a digit in a
+       base-3 number, exactly like decimal treats digits 0–9 in base-10.
+
+       Each question gets a place value that is a power of 3:
+         Question 1  ×  3⁰  =  × 1    (units place)
+         Question 2  ×  3¹  =  × 3
+         Question 3  ×  3²  =  × 9
+         Question 4  ×  3³  =  × 27
+
+       WHY BASE-3?
+         Each answer has 3 possible values (0,1,2) — so the base must
+         be 3. Using any other base would cause two different answer
+         sequences to produce the same index (collision).
+
+       RESULT RANGE:
+         Minimum: [0,0,0,0] → 0×1 + 0×3 + 0×9 + 0×27  =   0
+         Maximum: [2,2,2,2] → 2×1 + 2×3 + 2×9 + 2×27  =  80
+         → 81 perfectly unique index values (one per answer sequence)
+
+       FINAL STEP: uniqueIndex % 27
+         81 ÷ 27 = exactly 3, zero remainder
+         → Every animal gets exactly 3 sequences mapped to it
+         → All 27 animals are equally reachable
+         → Same answers always produce the same animal (deterministic)
+    ============================================================ */
+    function calculateResult() {
+      let uniqueIndex = 0;
+      answers.forEach((answerValue, questionNumber) => {
+        uniqueIndex += answerValue * Math.pow(3, questionNumber); /* add this digit × its place value */
+      });
+      return uniqueIndex % 27; /* map 0–80 down to one of 27 animal indices */
+    }
+
+    /* ============================================================
+       12. showResult()
+       ---------------------------------------------------------------
+       Called when the user submits the last answer.
+         1. Gets the animal using calculateResult().
+         2. Writes the animal's emoji, name, and description into
+            the result card elements.
+         3. Sets progress bar to 100% and marks all dots done.
+         4. Hides the quiz card and shows the result card.
+    ============================================================ */
+    function showResult() {
+      const animal = animals[calculateResult()]; /* look up the animal by index */
+
+      resultEmoji.textContent = animal.emoji;
+      resultName.textContent  = animal.name;
+      resultDesc.textContent  = animal.desc;
+
+      /* Mark quiz as complete in the progress bar */
+      progressFill.style.width  = '100%';
+      progressLabel.textContent = 'Complete!';
+      progressPct.textContent   = '100%';
+      updateDots();
+
+      /* Swap cards */
+      quizCard.style.display   = 'none';
+      resultCard.style.display = 'block'; /* fadeUp animation triggers automatically */
+    }
+
+    /* ============================================================
+       13. RETAKE LISTENER
+       ---------------------------------------------------------------
+       Resets all state back to the starting point:
+         answers[]    → all null (no answers saved)
+         currentIndex → 0 (back to first question)
+       Then swaps the cards back and re-renders question 1.
+    ============================================================ */
+    btnRetake.addEventListener('click', () => {
+      answers.fill(null);   /* clear all saved answers */
+      currentIndex = 0;
+      quizCard.style.display   = 'block';
+      resultCard.style.display = 'none';
+      renderQuestion(0);
+    });
+
+    /* ============================================================
+       14. INIT — entry point
+       ---------------------------------------------------------------
+       buildDots() creates the step dot elements in the DOM.
+       renderQuestion(0) displays the first question.
+       Everything else is event-driven from here.
+    ============================================================ */
+    buildDots();
+    renderQuestion(0);
+
+  </script>
+</body>
+</html>
